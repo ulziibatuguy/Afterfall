@@ -5,7 +5,7 @@ You are a survivor at Relay Nine. A radio is using a dead woman's voice to call 
 underground. Find out why, and switch it off.
 
 ## Play on your phone
-1. Open the [Releases page](../../releases) and download `AFTERFALL-0.2.apk`.
+1. **[Download AFTERFALL-0.2.apk](https://github.com/ulziibatuguy/Afterfall/raw/main/apk/AFTERFALL-0.2.apk)** (31 MB).
 2. Open it and allow "install unknown apps" if Android asks.
 
 It is signed with a test key, so Android may say the developer is unknown.

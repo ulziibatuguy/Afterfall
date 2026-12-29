@@ -4,5 +4,6 @@ signing/
 *.keystore
 *.idsig
 *.apk
+!apk/*.apk
 *.aab
 __pycache__/
