@@ -1,0 +1,41 @@
+class_name Bestiary
+extends RefCounted
+## Stats for every monster and animal. speed/run in m/s, drops are [item, min, max, chance].
+
+const LIST := {
+	"hollow": {"name": "Hollow", "hp": 66, "speed": 1.0, "run": 3.3, "dmg": 9, "reach": 1.3, "cool": 1.5, "sight": 16, "radius": 0.35, "height": 1.7, "cell": 128, "voice": "growl",
+		"drops": [["rags", 1, 2, 0.7], ["scrap", 1, 2, 0.5], ["ammo_pistol", 3, 8, 0.25], ["bone", 1, 1, 0.3]]},
+	"bloater": {"name": "Bloater", "hp": 170, "speed": 0.8, "run": 2.2, "dmg": 16, "reach": 1.5, "cool": 1.8, "sight": 15, "radius": 0.55, "height": 1.8, "cell": 128, "voice": "growl", "bursts": 26,
+		"drops": [["herb", 1, 3, 0.8], ["gunpowder", 1, 3, 0.6], ["ember_core", 1, 1, 0.12]]},
+	"spitter": {"name": "Spitter", "hp": 56, "speed": 1.2, "run": 3.0, "dmg": 11, "reach": 13.0, "cool": 2.2, "sight": 20, "radius": 0.35, "height": 1.6, "cell": 128, "voice": "spit", "shot": "acid",
+		"drops": [["bone", 1, 2, 0.7], ["gunpowder", 1, 2, 0.4], ["frost_core", 1, 1, 0.06]]},
+	"brute": {"name": "Brute", "hp": 340, "speed": 1.1, "run": 2.9, "dmg": 24, "reach": 1.9, "cool": 1.9, "sight": 18, "radius": 0.65, "height": 2.3, "cell": 160, "voice": "roar", "charge": true, "knock": true,
+		"drops": [["iron", 1, 3, 0.9], ["leather", 1, 2, 0.6], ["ammo_shell", 2, 6, 0.5]]},
+	"raider": {"name": "Raider", "hp": 85, "speed": 1.4, "run": 3.6, "dmg": 8, "reach": 14.0, "cool": 1.5, "sight": 24, "radius": 0.35, "height": 1.75, "cell": 128, "voice": "bark", "shot": "bullet", "cover": true, "human": true,
+		"drops": [["ammo_pistol", 4, 12, 0.7], ["ammo_rifle", 3, 9, 0.35], ["scrap", 2, 5, 0.8], ["cloth", 1, 2, 0.4], ["bandage", 1, 1, 0.25]]},
+	"golem": {"name": "Stone Golem", "hp": 420, "speed": 0.8, "run": 2.1, "dmg": 28, "reach": 2.0, "cool": 2.3, "sight": 15, "radius": 0.7, "height": 2.4, "cell": 160, "voice": "growl", "armored": true, "knock": true,
+		"drops": [["stone", 3, 6, 1.0], ["iron_ore", 2, 4, 0.8], ["crystal", 1, 2, 0.6], ["storm_core", 1, 1, 0.4]]},
+	"wraith": {"name": "Wraith", "hp": 95, "speed": 1.5, "run": 3.5, "dmg": 14, "reach": 1.5, "cool": 1.4, "sight": 20, "radius": 0.4, "height": 1.8, "cell": 128, "voice": "die", "floats": true, "ghost": true,
+		"drops": [["crystal", 1, 2, 0.7], ["frost_core", 1, 1, 0.2], ["void_core", 1, 1, 0.08]]},
+	"wolf": {"name": "Wolf", "hp": 52, "speed": 1.6, "run": 5.2, "dmg": 8, "reach": 1.4, "cool": 1.1, "sight": 18, "radius": 0.4, "height": 1.0, "cell": 112, "voice": "bark", "pack": true, "animal": true,
+		"drops": [["fang", 1, 2, 0.8], ["meat_raw", 1, 1, 0.6], ["leather", 1, 1, 0.3]]},
+	"boar": {"name": "Wild Boar", "hp": 110, "speed": 1.0, "run": 4.6, "dmg": 14, "reach": 1.4, "cool": 1.6, "sight": 8, "radius": 0.5, "height": 1.0, "cell": 112, "voice": "growl", "animal": true, "charge": true,
+		"drops": [["meat_raw", 2, 3, 1.0], ["leather", 1, 2, 0.8]]},
+	"deer": {"name": "Deer", "hp": 40, "speed": 1.1, "run": 6.0, "dmg": 0, "reach": 0.0, "cool": 1.0, "sight": 13, "radius": 0.4, "height": 1.5, "cell": 128, "voice": "", "animal": true, "timid": true,
+		"drops": [["meat_raw", 2, 3, 1.0], ["leather", 1, 2, 0.9]]},
+	"rabbit": {"name": "Rabbit", "hp": 12, "speed": 0.8, "run": 5.5, "dmg": 0, "reach": 0.0, "cool": 1.0, "sight": 8, "radius": 0.2, "height": 0.4, "cell": 64, "voice": "", "animal": true, "timid": true,
+		"drops": [["meat_raw", 1, 1, 1.0], ["feather", 1, 2, 0.5]]},
+	"spider": {"name": "Cave Spider", "hp": 62, "speed": 1.4, "run": 4.2, "dmg": 9, "reach": 1.3, "cool": 1.1, "sight": 14, "radius": 0.45, "height": 0.8, "cell": 96, "voice": "spit",
+		"drops": [["chitin", 1, 2, 0.8], ["string", 1, 2, 0.7]]},
+	"broodmother": {"name": "The Broodmother", "hp": 1300, "speed": 1.2, "run": 3.4, "dmg": 26, "reach": 2.6, "cool": 1.6, "sight": 40, "radius": 1.2, "height": 1.7, "cell": 192, "voice": "roar", "boss": true,
+		"drops": [["chitin", 8, 12, 1.0], ["void_core", 1, 1, 1.0], ["medkit", 2, 3, 1.0], ["ammo_rifle", 30, 40, 1.0]]},
+	"warden": {"name": "The Iron Warden", "hp": 1600, "speed": 1.3, "run": 2.8, "dmg": 30, "reach": 2.7, "cool": 2.0, "sight": 30, "radius": 0.85, "height": 3.0, "cell": 192, "voice": "roar", "boss": true, "armored": true, "knock": true,
+		"drops": [["seal", 1, 1, 1.0], ["iron", 8, 12, 1.0], ["void_core", 1, 1, 1.0], ["storm_core", 1, 1, 1.0]]},
+	"choir": {"name": "The Choir", "hp": 3200, "speed": 1.0, "run": 2.2, "dmg": 18, "reach": 22.0, "cool": 2.4, "sight": 60, "radius": 1.2, "height": 3.4, "cell": 256, "voice": "void", "boss": true, "shot": "hex", "floats": true,
+		"drops": [["sun_shard", 1, 1, 1.0], ["void_core", 2, 2, 1.0]]},
+	# named humans and variants
+	"rook": {"name": "Rook, raider captain", "sheet": "raider", "hp": 620, "speed": 1.6, "run": 4.2, "dmg": 11, "reach": 15.0, "cool": 0.8, "sight": 30, "radius": 0.4, "height": 2.0, "cell": 128, "voice": "bark", "shot": "bullet", "boss": true, "human": true, "scale": 1.15, "tint": Color(1.25, 0.72, 0.72),
+		"drops": [["ammo_pistol", 20, 30, 1.0], ["scrap", 10, 14, 1.0], ["medkit", 1, 2, 1.0]]},
+	"spiderling": {"name": "Spiderling", "sheet": "spider", "hp": 20, "speed": 1.6, "run": 4.6, "dmg": 4, "reach": 0.9, "cool": 1.0, "sight": 30, "radius": 0.3, "height": 0.45, "cell": 96, "voice": "", "scale": 0.55,
+		"drops": [["string", 1, 1, 0.3]]},
+}
