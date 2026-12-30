@@ -1,11 +1,12 @@
 extends Node
-## Autoload: co-op for two to four players over a local network. The host decides
-## monsters, loot and the story; each device moves its own character.
+## Autoload: co-op for two to four players, on the same network (ENet) or far
+## apart over the internet (RelayPeer). The host decides monsters, loot and the
+## story; each device moves its own character.
 
 const PORT := 24565
 const BEACON := 24566
 const MAX_PLAYERS := 4
-const MAGIC := "AFTERFALL2"
+const MAGIC := "AFTERFALL3"
 const HOSTILE_SHOTS := ["acid", "bullet", "hex"]
 
 signal connected            # a client has been let into the world
@@ -13,6 +14,7 @@ signal failed(reason: String)
 signal ended(reason: String)
 
 var active := false
+var relay: RelayPeer       # set while playing over the internet
 var hosting := false
 var dedicated := false
 var started := false        # the host is in the world
@@ -40,11 +42,13 @@ func _ready() -> void:
 	multiplayer.peer_disconnected.connect(_on_peer_left)
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(func():
+		var reason: String = relay.fail_reason if relay else "Could not reach that address. Same Wi-Fi? Host in the world?"
 		leave()
-		failed.emit("Could not reach that address. Same Wi-Fi? Host in the world?"))
+		failed.emit(reason))
 	multiplayer.server_disconnected.connect(func():
+		var reason: String = relay.fail_reason if relay and relay.fail_reason != "" else "The host left the session."
 		leave()
-		ended.emit("The host left the session."))
+		ended.emit(reason))
 
 func set_name_text(t: String) -> void:
 	my_name = t.strip_edges().left(16)
@@ -78,8 +82,36 @@ func host(port := PORT) -> bool:
 	beacon_time = 0.0
 	return true
 
+## Host for friends far away: they join with the room code.
+func host_online() -> void:
+	leave()
+	relay = RelayPeer.new()
+	relay.host_failed.connect(func(reason: String): _relay_gave_up.call_deferred(reason))
+	relay.start_host(MAX_PLAYERS - 1)
+	multiplayer.multiplayer_peer = relay
+	active = true
+	hosting = true
+	names[1] = my_name if my_name != "" else "Host"
+
+func _relay_gave_up(reason: String) -> void:
+	leave()
+	failed.emit(reason)
+
+## `address` is a room code from an internet host, or a LAN address.
 func join(address: String, port := PORT) -> bool:
 	leave()
+	var room := RelayPeer.read_code(address)
+	if room != "":
+		relay = RelayPeer.new()
+		relay.start_client(room)
+		multiplayer.multiplayer_peer = relay
+		active = true
+		hosting = false
+		last_address = RelayPeer.pretty(room)
+		Settings.set_value("last_address", last_address)
+		return true
+	if not address.contains(".") and address != "localhost":
+		return false  # neither a room code nor an address
 	var peer := ENetMultiplayerPeer.new()
 	if peer.create_client(address, port) != OK:
 		return false
@@ -98,6 +130,7 @@ func leave() -> void:
 	if multiplayer.multiplayer_peer and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	relay = null
 	active = false
 	hosting = false
 	started = false
@@ -133,7 +166,7 @@ func _on_peer_left(peer: int) -> void:
 		_drop_remote(peer)
 		return
 	if names.has(peer):
-		Game.say("%s left" % names[peer])
+		Game.say(Lang.t("%s left") % names[peer])
 	if chest_user == peer:
 		chest_user = 0
 	welcomed.erase(peer)
@@ -178,7 +211,7 @@ func hello(magic: String, who: String, look: String) -> void:
 		looks[1] = Settings.get_value("character")
 	_add_remote(peer)
 	roster.rpc(names, looks)
-	Game.say("%s joined" % unique)
+	Game.say(Lang.t("%s joined") % unique)
 	Audio.play("quest", 1.3)
 	if started:
 		let_in(peer)
@@ -234,13 +267,13 @@ func _process(delta: float) -> void:
 	var main := Game.main
 	state_time -= delta
 	if state_time <= 0.0 and not dedicated and main.state != "title":
-		state_time = 1.0 / 15.0
+		state_time = 1.0 / (8.0 if relay else 15.0)  # go easy on a shared internet relay
 		var p := Game.player
 		pstate.rpc([p.position, atan2(p.facing.x, p.facing.z), p.sprite.current, p.shown_weapon(), p.health, p.downed, Settings.get_value("character"), p.crouching])
 	if hosting:
 		world_time -= delta
 		if world_time <= 0.0:
-			world_time = 0.1
+			world_time = 0.2 if relay else 0.1
 			for peer in welcomed:
 				var at: Vector3 = remotes[peer].position if remotes.has(peer) else Vector3.ZERO
 				world.rpc_id(peer, main.creature_snapshot(at), main.daynight.time, main.daynight.rain)
@@ -385,6 +418,17 @@ func send_story(data: Dictionary, lines: Array, gifts: Array) -> void:
 func story_update(data: Dictionary, lines: Array, gifts: Array) -> void:
 	Game.main.apply_story(data, lines, gifts)
 
+func send_chat(words: String) -> void:
+	if active and started:
+		chat_say.rpc(words)
+
+@rpc("any_peer", "call_remote", "reliable")
+func chat_say(words: String) -> void:
+	var peer := multiplayer.get_remote_sender_id()
+	if Game.main.state != "title" and not dedicated:
+		Game.main.chat.add(names.get(peer, "Friend"), words)
+		Audio.play("ui", 1.5, 0.6)
+
 func send_announce(text: String) -> void:
 	if hosting:
 		notice.rpc(text)
@@ -461,9 +505,9 @@ func send_give(peer: int, stack: Dictionary) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func given(stack: Dictionary) -> void:
-	var from: String = names.get(multiplayer.get_remote_sender_id(), "A friend")
+	var from: String = names.get(multiplayer.get_remote_sender_id(), Lang.t("A friend"))
 	if Items.exists(stack.get("id", "")):
-		Game.say("%s gave you %d x %s" % [from, stack["n"], Items.title(stack["id"])])
+		Game.say(Lang.t("%s gave you %d x %s") % [from, stack["n"], Items.title(stack["id"])])
 		Game.main.receive(stack["id"], stack["n"], stack)
 
 func send_revive(peer: int) -> void:

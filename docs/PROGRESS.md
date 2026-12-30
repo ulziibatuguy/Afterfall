@@ -1,5 +1,21 @@
 # AFTERFALL progress
 
+## Version 0.3: implemented and checked on desktop
+154 automated checks in one game. Host and guest as two separate programs: 48 checks over the
+local network and 52 through a relay broker on the same machine. 18 checks of the relay itself
+(TLS, encryption, failover, reconnecting).
+
+- Mongolian: menus, HUD, items, creatures, story, dialogue, chat buttons; language button
+- Online play with room codes through public MQTT brokers
+- Chat with quick phrases, and a session-only developer command
+- Signed APK (version code 3, same key as 0.2); the files packed inside it start on desktop
+
+### Not tested in 0.3
+- The real public brokers: they cannot be reached from the build machine, so no game has
+  been played over the internet yet
+- A real Android phone, including whether text fields stay above the on-screen keyboard
+- Mongolian wording has not been read by a native speaker
+
 ## Version 0.2: implemented and checked on desktop
 119 automated checks in one game, plus 44 checks with a host and a guest running as two
 separate programs on one machine.
@@ -20,14 +36,15 @@ hours, more with side jobs, exploring and deaths. The automated run skips walkin
 and dying, so it says nothing about duration. The two-hour target is not confirmed.
 
 ## Not tested
-- A real Android device for 0.2: frame rate, heat, vibration, notches, app switching, sound
+- A real Android device for 0.2 or 0.3: frame rate, heat, vibration, notches, app switching, sound
 - Co-op between real phones, over real Wi-Fi or a hotspot (only tested within one computer)
 - Difficulty balance, especially dungeon floors 6 to 10
 - Gyroscope aiming (an axis may need flipping) and gamepad controls
 - The "Android AAB" export preset (needs Google's SDK and Gradle)
 
 ## Not built yet (asked for in the original brief)
-- Online play over the internet: invites and matchmaking need a server
+- Matchmaking, friend lists and invites (online play is by room code only)
+- A game server of our own (the free brokers promise nothing)
 - Fishing, farming, base building
 - Temperature and fatigue
 - Weapon durability and attachments

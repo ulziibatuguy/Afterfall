@@ -12,6 +12,9 @@ const CROUCH := 1.6
 const GRAVITY := 16.0
 const JUMP := 5.4
 const BLEED_OUT := 35.0
+const FLY_UPWARD := 7.0
+const FLY_SIDEWAYS := 13.0
+const FLY_CEILING := 45.0
 
 var rig: CameraRig
 var gen: WorldGen
@@ -108,7 +111,7 @@ func knock(v: Vector3) -> void:
 	knocked = v
 
 func hurt(amount: float, _from := Vector3.ZERO) -> void:
-	if health <= 0.0 or downed or invulnerable > 0.0:
+	if health <= 0.0 or downed or invulnerable > 0.0 or Game.admin:
 		return
 	amount *= 1.0 - inv.armor_block()
 	health = maxf(0.0, health - amount)
@@ -163,7 +166,7 @@ func consume(stack: Dictionary) -> bool:
 		if old != "":
 			stack["id"] = old
 			stack["n"] = 1
-		message.emit("Wearing the " + Items.title(id))
+		message.emit(Lang.t("Wearing the %s") % Items.title(id))
 		Audio.play("craft")
 		return true
 	if not Items.FOOD.has(id) or health <= 0.0:
@@ -187,7 +190,7 @@ func quick_heal() -> void:
 			for i in Inventory.SIZE:
 				if inv.slots[i].get("id", "") == id:
 					consume_slot(i)
-					message.emit("Used " + Items.title(id))
+					message.emit(Lang.t("Used %s") % Items.title(id))
 					return
 	message.emit("Nothing to heal with" if health < 100.0 else "You are unhurt")
 
@@ -215,6 +218,19 @@ func _physics_process(delta: float) -> void:
 			downed = false
 			action = "death"
 			action_time = 0.1
+	if Game.admin:
+		if downed:
+			revive()
+		if health <= 0.0 and action == "death":
+			action = ""
+			action_time = 0.0
+		health = 100.0
+		hunger = 100.0
+		thirst = 100.0
+		stamina = 100.0
+		mana = 100.0
+		exhausted = false
+	var flying := Game.admin and not grounded
 	var dead := health <= 0.0
 	rig.look(input.look)
 	if input.camera:
@@ -226,7 +242,7 @@ func _physics_process(delta: float) -> void:
 	var wish := fwd * move.y + right * move.x
 	var aiming := input.aim and weapon.kind() in ["gun", "bow"] and not dead
 
-	if input.crouch != crouching and grounded:
+	if input.crouch != crouching and grounded and not flying:
 		crouching = input.crouch
 	var sprinting := input.sprint and move.length() > 0.5 and not crouching and not aiming and not exhausted and combat_time <= 0.0
 	if sprinting:
@@ -237,8 +253,9 @@ func _physics_process(delta: float) -> void:
 		if stamina > 25.0:
 			exhausted = false
 	mana = minf(100.0, mana + 7.0 * delta)
-	hunger = maxf(0.0, hunger - delta * (0.11 if sprinting else 0.075))
-	thirst = maxf(0.0, thirst - delta * (0.16 if sprinting else 0.1))
+	if not Game.admin:
+		hunger = maxf(0.0, hunger - delta * (0.11 if sprinting else 0.075))
+		thirst = maxf(0.0, thirst - delta * (0.16 if sprinting else 0.1))
 	if not dead:
 		if hunger > 25.0 and thirst > 25.0 and since_damage > 6.0:
 			health = minf(100.0, health + 1.6 * delta)
@@ -254,6 +271,8 @@ func _physics_process(delta: float) -> void:
 		top = WALK
 	elif action in ["interact", "hurt"]:
 		top = 1.2
+	if flying:
+		top = FLY_SIDEWAYS
 	var target := wish * top
 	velocity.x = move_toward(velocity.x, target.x, 28.0 * delta) + knocked.x
 	velocity.z = move_toward(velocity.z, target.z, 28.0 * delta) + knocked.z
@@ -261,7 +280,11 @@ func _physics_process(delta: float) -> void:
 		velocity.y = JUMP
 		grounded = false
 		stamina = maxf(0.0, stamina - 6.0)
-	velocity.y -= GRAVITY * delta
+	if Game.admin and not grounded and not dead:
+		# hold jump to climb, hold crouch to sink, let go to hover
+		velocity.y = FLY_UPWARD if input.up else (-FLY_UPWARD if input.down else (velocity.y - GRAVITY * delta if input.jump else 0.0))
+	else:
+		velocity.y -= GRAVITY * delta
 	var was_grounded := grounded
 	move_and_slide()
 	velocity.x -= knocked.x
@@ -274,6 +297,8 @@ func _physics_process(delta: float) -> void:
 		grounded = true
 	else:
 		grounded = false
+	if Game.admin and position.y > floor_y + FLY_CEILING:
+		position.y = floor_y + FLY_CEILING
 	var flat := Vector2(velocity.x, velocity.z).length()
 
 	if not dead:
@@ -359,7 +384,7 @@ func _actions(aiming: bool) -> void:
 			else:
 				weapon.cooldown = 0.4
 				Audio.play("empty")
-				message.emit("Out of " + Items.title(weapon.def()["ammo"]).to_lower())
+				message.emit(Lang.t("Out of %s") % Items.title(weapon.def()["ammo"]).to_lower())
 	elif input.pressed and inv.held().has("id"):
 		consume_slot(inv.selected)
 

@@ -1,6 +1,7 @@
 extends Node
 ## Visual check: visits the important places in the real game and saves screenshots.
 ## Run: godot --fixed-fps 60 res://tests/shots.tscn -- <output_dir> [names...]
+## "ui" instead of names walks the menus and panels; add "mn" for Mongolian.
 
 var game: Node
 var p: Player
@@ -12,6 +13,9 @@ func _ready() -> void:
 	if args.size() > 0:
 		out = args[0]
 		only = Array(args.slice(1))
+	Settings.values["language"] = "mn" if "mn" in only else "en"
+	TranslationServer.set_locale(Settings.values["language"])
+	only.erase("mn")
 	DirAccess.make_dir_recursive_absolute(out)
 	RenderingServer.render_loop_enabled = false  # needs --fixed-fps; drawn only for shots
 	game = load("res://scenes/main.tscn").instantiate()
@@ -96,7 +100,101 @@ func monster(kind: String, at: Vector3, still := true) -> Creature:
 func want(n: String) -> bool:
 	return only.is_empty() or only.any(func(o): return n.contains(o))
 
+## Every screen with words on it.
+func _ui() -> void:
+	await frames(20)
+	await shot("u01_title")
+	game.menus.status = "No game found with that code. Is the host's game open?"
+	game.menus.show_multiplayer()
+	await frames(5)
+	await shot("u02_multiplayer")
+	game.menus.status = ""
+	game.menus.show_settings("title")
+	await frames(5)
+	await shot("u03_settings")
+	game.menus.show_slots(true)
+	await frames(5)
+	await shot("u04_slots")
+	game.host_session(3, 7, true)
+	for i in 600:
+		if Net.relay == null or Net.relay.online:
+			break
+		await get_tree().process_frame
+	await frames(40)
+	await shot("u05_lobby")
+	Net.leave()
+	game.start_new(1, 1987)
+	await frames(40)
+	await shot("u06_start")
+	await clear()
+	await frames(30)
+	game.chat.add("Бат", "Сайн уу, наашаа ир! Би хуучин хаалганы дэргэд байна.")
+	game.run_command("/admin ulzii")
+	game.hud.say("You need a pickaxe, crowbar or sledgehammer for stone")
+	p.inv.add("log", 3)
+	game.on_collected("log", 3)
+	game.story.index = 24
+	await frames(20)
+	await shot("u07_hud")
+	game.open_chat()
+	await frames(10)
+	await shot("u08_chat")
+	game.chat.close()
+	game.dialogue.open([["ILSE (RECORD)", "There are ten floors under the old gate, far south of the camp. I'm going to switch it off from inside."]])
+	await frames(200)
+	await shot("u09_talk")
+	game.dialogue.close()
+	game.story.index = 20
+	game._npc_menu("bram", "Trade's open. Scrap is as good as money.")
+	await frames(120)
+	await shot("u10_choices")
+	game.dialogue.close()
+	await frames(5)
+	for spec in [["pistol", 1], ["ember_staff", 1], ["bandage", 6], ["iron_vest", 1], ["log", 14], ["iron", 7], ["scrap", 33], ["cloth", 9], ["herb", 5], ["plank", 12], ["stick", 8]]:
+		p.inv.add(spec[0], spec[1])
+	game.open_bag()
+	for i in Recipes.LIST.size():
+		if Recipes.LIST[i][0] == "medkit":
+			game.bag._fill(i)
+			break
+	game.bag.chosen = ["inv", 0]
+	await frames(10)
+	await shot("u11_bag")
+	game.bag.say("That is not something you can use")
+	game.bag.catalogue = true
+	await frames(10)
+	await shot("u12_all_items")
+	game.bag.catalogue = false
+	game.bag.close()
+	game._open_screen("trade", Story.TRADES["bram"], Lang.t("Trade with %s") % Lang.t("Bram"))
+	await frames(5)
+	await shot("u13_trade")
+	game.bag.close()
+	game.show_storage(game.storage)
+	await frames(5)
+	await shot("u14_chest")
+	game.bag.close()
+	game.minimap.set_full(true)
+	await frames(10)
+	await shot("u15_map")
+	game.minimap.set_full(false)
+	game.hud.title_card("You're in", "Stay close. The host's story is everyone's.")
+	await frames(40)
+	await shot("u16_banner")
+	game.pause()
+	await frames(5)
+	await shot("u17_pause")
+	game.resume()
+	p.downed = true
+	p.bleed = 20.0
+	await frames(3)
+	await shot("u18_downed")
+	p.downed = false
+
 func _run() -> void:
+	if "ui" in only:
+		await _ui()
+		return
 	await frames(30)
 	await shot("01_title")
 	game.start_new(1, 1987)

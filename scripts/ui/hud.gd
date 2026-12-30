@@ -32,12 +32,12 @@ func _ready() -> void:
 	add_child(hands)
 
 func say(t: String) -> void:
-	toast = t
+	toast = Lang.t(t)
 	toast_time = 3.5
 
 func title_card(t: String, sub := "") -> void:
-	banner = t
-	banner_sub = sub
+	banner = Lang.t(t)
+	banner_sub = Lang.t(sub)
 	banner_time = 4.0
 
 func collected(id: String, n: int) -> void:
@@ -147,11 +147,13 @@ func _update_hands() -> void:
 
 func _text(pos: Vector2, t: String, font_size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
 	var font := get_theme_default_font()
+	t = Lang.t(t)
 	draw_string_outline(font, pos, t, align, width, font_size, 6, Color(INK, color.a))
 	draw_string(font, pos, t, align, width, font_size, color)
 
 func _wrapped(pos: Vector2, t: String, font_size: int, color: Color, width: float) -> void:
 	var font := get_theme_default_font()
+	t = Lang.t(t)
 	draw_multiline_string_outline(font, pos, t, HORIZONTAL_ALIGNMENT_LEFT, width, font_size, 4, 6, INK)
 	draw_multiline_string(font, pos, t, HORIZONTAL_ALIGNMENT_LEFT, width, font_size, 4, color)
 
@@ -204,9 +206,11 @@ func _draw() -> void:
 	_text(Vector2(x + 232, 36), str(ceili(player.health)), 18, CREAM)
 	if inv.armor != "":
 		draw_texture_rect(Items.icon(inv.armor), Rect2(Vector2(x + 262, 16), Vector2(28, 28)), false)
+	if Game.admin:
+		_text(Vector2(x + 232, 62), "ADMIN", 18, Color(1.0, 0.45, 0.85))
 	# the current objective
 	var step: Dictionary = main.story.step()
-	_text(Vector2(x, 168), ("FLOOR %d / %d" % [main.dungeon.layer, Dungeon.LAYERS]) if main.dungeon.layer > 0 else String(step["ch"]).to_upper(), 16, AMBER)
+	_text(Vector2(x, 168), (Lang.t("FLOOR %d / %d") % [main.dungeon.layer, Dungeon.LAYERS]) if main.dungeon.layer > 0 else Lang.t(step["ch"]).to_upper(), 16, AMBER)
 	_wrapped(Vector2(x, 192), main.story.objective(inv), 19, CREAM, 360.0)
 	var y := 262.0
 	for f in feed:
@@ -217,13 +221,13 @@ func _draw() -> void:
 	# friends
 	var fy := 300.0 + feed.size() * 30.0
 	for r in Net.remotes.values():
-		_text(Vector2(x, fy), r.pname + ("  DOWN" if r.downed else ""), 17, Color(0.5, 0.92, 1.0) if not r.downed else Color(1.0, 0.5, 0.45))
+		_text(Vector2(x, fy), r.pname + ("  " + Lang.t("DOWN") if r.downed else ""), 17, Color(0.5, 0.92, 1.0) if not r.downed else Color(1.0, 0.5, 0.45))
 		draw_rect(Rect2(Vector2(x, fy + 6), Vector2(104, 8)), INK)
 		draw_rect(Rect2(Vector2(x + 2, fy + 8), Vector2(r.health, 4)), Color(0.82, 0.24, 0.25))
 		fy += 34.0
 	# clock under the map
 	var clock: String = main.daynight.clock_text() if main.dungeon.layer == 0 else "below"
-	_text(Vector2(size.x - 210, 230), clock + ("  rain" if main.daynight.rain > 0.3 and main.dungeon.layer == 0 else ""), 16, Color(CREAM, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, 188)
+	_text(Vector2(size.x - 210, 230), Lang.t(clock) + ("  " + Lang.t("rain") if main.daynight.rain > 0.3 and main.dungeon.layer == 0 else ""), 16, Color(CREAM, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, 188)
 	# hotbar
 	for i in Inventory.HOTBAR:
 		_slot(slot_rect(i), inv.slots[i], i == inv.selected)
@@ -233,10 +237,10 @@ func _draw() -> void:
 	if name_time > 0.0 and not held.is_empty():
 		_text(Vector2(bar_left.x, bar_left.y - 14), Items.title(held["id"]), 20, Color(CREAM, clampf(name_time, 0.0, 1.0)), HORIZONTAL_ALIGNMENT_CENTER, bar_right.x - bar_left.x)
 	if w.uses_ammo():
-		var t := "RELOADING" if w.reloading > 0.0 else "%d / %d" % [w.mag(), w.reserve()]
+		var t := Lang.t("RELOADING") if w.reloading > 0.0 else "%d / %d" % [w.mag(), w.reserve()]
 		_text(Vector2(bar_right.x - 200, bar_left.y - 40), t, 30, CREAM, HORIZONTAL_ALIGNMENT_RIGHT, 196)
 	elif w.kind() == "magic":
-		_text(Vector2(bar_right.x - 200, bar_left.y - 40), "%d mana" % w.def()["mana"], 24, Color(0.82, 0.68, 1.0), HORIZONTAL_ALIGNMENT_RIGHT, 196)
+		_text(Vector2(bar_right.x - 200, bar_left.y - 40), Lang.t("%d mana") % w.def()["mana"], 24, Color(0.82, 0.68, 1.0), HORIZONTAL_ALIGNMENT_RIGHT, 196)
 	# crosshair
 	var c := size * 0.5
 	if player.health > 0.0 and w.kind() in ["gun", "bow"]:
@@ -253,7 +257,7 @@ func _draw() -> void:
 	if boss:
 		var bw := 420.0
 		var at := Vector2(c.x - bw * 0.5, 40)
-		var title: String = boss.def["name"] if boss.def.get("boss", false) else "Floor guardian: " + String(boss.def["name"])
+		var title: String = Lang.t(boss.def["name"]) if boss.def.get("boss", false) else Lang.t("Floor guardian: %s") % Lang.t(boss.def["name"])
 		_text(Vector2(at.x, at.y - 10), title, 22, Color(1.0, 0.75, 0.85), HORIZONTAL_ALIGNMENT_CENTER, bw)
 		draw_rect(Rect2(at - Vector2(3, 3), Vector2(bw + 6, 20)), INK)
 		draw_rect(Rect2(at, Vector2(bw * clampf(boss.hp / boss.max_hp, 0.0, 1.0), 14)), Color(0.75, 0.16, 0.45))
@@ -268,7 +272,7 @@ func _draw() -> void:
 	if player.downed:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.3, 0.0, 0.02, 0.45))
 		_text(Vector2(c.x - 300, c.y - 70), "DOWNED", 52, CREAM, HORIZONTAL_ALIGNMENT_CENTER, 600)
-		_text(Vector2(c.x - 300, c.y - 30), "A friend has %d seconds to revive you" % ceili(player.bleed), 22, CREAM, HORIZONTAL_ALIGNMENT_CENTER, 600)
+		_text(Vector2(c.x - 300, c.y - 30), Lang.t("A friend has %d seconds to revive you") % ceili(player.bleed), 22, CREAM, HORIZONTAL_ALIGNMENT_CENTER, 600)
 	elif player.health <= 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.3, 0.0, 0.02, 0.4))
 		_text(Vector2(c.x - 300, c.y - 80), "YOU FELL", 56, CREAM, HORIZONTAL_ALIGNMENT_CENTER, 600)

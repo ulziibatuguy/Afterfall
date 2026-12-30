@@ -20,3 +20,13 @@
   cannot.
 - **The signing key is not in the repository.** Updates must be signed with the same key to
   install over an existing copy and keep its saves.
+- **Online play is relayed through public MQTT brokers** (`relay_peer.gd`, `mqtt_link.gd`)
+  because it needs no account, server or cost, and works on mobile data. The trade-off: more
+  delay, lower update rates, and no promise the brokers stay up. To use a server of our own,
+  change `BROKERS`.
+- **The room code is the only secret.** Its first letter picks the broker; the rest is
+  stretched into AES and HMAC keys.
+- **Code and saves stay in English.** Mongolian is a runtime `Translation` from
+  `lang_mn.gd`, so both languages can share a save and a co-op game.
+- **The developer command is typed in chat, never sent to others, and lasts for one session.**
+  It is not secret from anyone who reads the source.

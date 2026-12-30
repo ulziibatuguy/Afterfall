@@ -194,7 +194,7 @@ func _draw_small() -> void:
 	_arrow(canvas, mid, atan2(Game.player.facing.z, Game.player.facing.x) + turn, Color(0.97, 0.97, 1.0))
 	var north := mid + Vector2(0, -1).rotated(turn) * (SIDE * 0.5 - 13.0)
 	north = north.clamp(Vector2(11, 11), Vector2(SIDE - 11, SIDE - 11))
-	canvas.draw_string(get_theme_default_font(), north + Vector2(-5, 6), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 0.9, 0.7))
+	canvas.draw_string(get_theme_default_font(), north + Vector2(-5, 6), Lang.t("N"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 0.9, 0.7))
 	canvas.draw_rect(Rect2(Vector2.ONE, Vector2(SIDE, SIDE) - Vector2(2, 2)), Color(0.05, 0.03, 0.08), false, 2.0)
 	canvas.draw_rect(Rect2(Vector2(3, 3), Vector2(SIDE, SIDE) - Vector2(6, 6)), Color(0.84, 0.62, 0.34), false, 2.0)
 
@@ -239,12 +239,15 @@ func _draw_big() -> void:
 			_marker(overlay, at, Color(0.93, 0.89, 0.8), 3.0)
 			var title: String = {"camp": "Relay Nine", "village": "Harrow's Ford", "city": "Calder", "fort": "Fort Gannet", "gate": "The Old Gate",
 				"truck": "Wrecked truck", "tower": "Lookout", "hunters": "Hunting camp", "shrine": "Shrine", "grave": "Graves"}[id]
-			overlay.draw_string_outline(font, at + Vector2(-70, -9), title, HORIZONTAL_ALIGNMENT_CENTER, 140, 17, 5, Color(0.04, 0.03, 0.07))
-			overlay.draw_string(font, at + Vector2(-70, -9), title, HORIZONTAL_ALIGNMENT_CENTER, 140, 17, Color(1, 0.93, 0.75))
+			title = Lang.t(title)
+			var wide := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+			var put := Vector2(clampf(at.x - wide * 0.5, origin.x + 4.0, origin.x + side - wide - 4.0), at.y - 9.0)
+			overlay.draw_string_outline(font, put, title, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 5, Color(0.04, 0.03, 0.07))
+			overlay.draw_string(font, put, title, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 0.93, 0.75))
 	_draw_actors(overlay, to_map, reach)
 	for goal in goals():
 		var at: Vector2 = to_map.call(goal)
 		_diamond(overlay, at.clamp(origin + Vector2(10, 10), origin + Vector2(side - 10, side - 10)), Color(1.0, 0.8, 0.2))
 	_arrow(overlay, to_map.call(here), atan2(Game.player.facing.z, Game.player.facing.x), Color(1, 1, 1))
 	overlay.draw_rect(Rect2(origin, Vector2(side, side)), Color(0.84, 0.62, 0.34), false, 3.0)
-	overlay.draw_string(font, origin + Vector2(0, -8), "MAP  -  tap to close", HORIZONTAL_ALIGNMENT_CENTER, side, 20, Color(1, 0.92, 0.75))
+	overlay.draw_string(font, origin + Vector2(0, -8), Lang.t("MAP  -  tap to close"), HORIZONTAL_ALIGNMENT_CENTER, side, 20, Color(1, 0.92, 0.75))

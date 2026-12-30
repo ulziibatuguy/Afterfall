@@ -15,7 +15,7 @@ var values := {
 	"quality": 2, "fps": 60, "sensitivity": 1.0, "gyro": false, "haptics": true,
 	"hud_scale": 1.0, "hud_opacity": 0.85, "hud_positions": {},
 	"music": 0.6, "sfx": 0.9, "character": "mara",
-	"name": "", "last_address": "",
+	"name": "", "last_address": "", "language": "",
 }
 
 func _ready() -> void:

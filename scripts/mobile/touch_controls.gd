@@ -4,6 +4,7 @@ extends Control
 
 signal pause_pressed
 signal bag_pressed
+signal chat_pressed
 signal map_pressed
 signal edit_finished
 
@@ -15,6 +16,7 @@ const BUTTONS := {
 	"interact": ["br", Vector2(-400, -180), 44.0], "swap": ["br", Vector2(-70, -450), 34.0],
 	"sprint": ["bl", Vector2(300, -250), 38.0], "camera": ["tr", Vector2(-256, 52), 32.0],
 	"pause": ["tr", Vector2(-332, 52), 28.0], "bag": ["bc", Vector2(300, -40), 32.0],
+	"chat": ["tr", Vector2(-404, 52), 28.0],
 	"heal": ["bc", Vector2(-302, -40), 30.0],
 }
 const TOGGLES := ["aim", "crouch", "sprint"]
@@ -29,6 +31,7 @@ var stick_origin := Vector2.ZERO
 var stick := Vector2.ZERO
 var toggled := {"aim": false, "crouch": false, "sprint": false}
 var editing := false
+var flying := false  # in admin flight the jump and crouch buttons are held, not tapped
 var show_interact := false
 
 func _ready() -> void:
@@ -48,6 +51,8 @@ func release_all() -> void:
 		input.aim = false
 		input.crouch = false
 		input.sprint = false
+		input.up = false
+		input.down = false
 		input.consume()
 
 func insets() -> Vector4:
@@ -116,6 +121,12 @@ func _press(index: int, p: Vector2) -> void:
 	if id != "":
 		held[index] = id
 		Settings.vibrate(12)
+		if id == "jump":
+			input.up = true
+		elif id == "crouch":
+			input.down = true
+			if flying:
+				return
 		if id in TOGGLES:
 			toggled[id] = not toggled[id]
 		elif id == "pause":
@@ -123,6 +134,9 @@ func _press(index: int, p: Vector2) -> void:
 			return
 		elif id == "bag":
 			bag_pressed.emit()
+			return
+		elif id == "chat":
+			chat_pressed.emit()
 			return
 		elif id == "fire":
 			input.fire = true
@@ -154,6 +168,10 @@ func _release(index: int) -> void:
 		input.move = Vector2.ZERO
 	elif id == "fire":
 		input.fire = false
+	elif id == "jump":
+		input.up = false
+	elif id == "crouch":
+		input.down = false
 	elif editing and id != "":
 		Settings.store()
 

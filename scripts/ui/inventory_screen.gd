@@ -39,6 +39,7 @@ var scroll := 0.0
 var scrolling := false
 var note := ""
 var note_time := 0.0
+var catalogue := false  # admin: every item, free, in place of the recipe book
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -60,6 +61,7 @@ func open(who: Player, new_mode := "craft", data: Array = [], title := "") -> vo
 	scroll = 0.0
 	pressing = false
 	note_time = 0.0
+	catalogue = catalogue and Game.admin and mode == "craft"
 	_sort_recipes()
 	visible = true
 	queue_redraw()
@@ -94,13 +96,20 @@ func _sort_recipes() -> void:
 	order = yes + no
 
 func say(t: String) -> void:
-	note = t
+	note = Lang.t(t)
 	note_time = 3.0
 
 # ---------------------------------------------------------------- layout
 
 func origin() -> Vector2:
 	return ((size - PANEL) * 0.5).floor()
+
+## Every item in the game, in the order the All items page shows them.
+static func all_items() -> Array:
+	return Items.WEAPONS.keys() + Items.ARMOR.keys() + Items.FOOD.keys() + Items.OTHER.keys()
+
+func _toggle_rect() -> Rect2:
+	return Rect2(origin() + Vector2(440, 10), Vector2(200, 48))
 
 func _book_rect() -> Rect2:
 	return Rect2(origin() + Vector2(662, 270), Vector2(496, 372))
@@ -125,6 +134,13 @@ func _hits() -> Array:
 			for row in 3:
 				for col in 9:
 					out.append([Rect2(o + Vector2(24 + col * S, 80 + row * S), Vector2(S, S)), "chest", row * 9 + col])
+	if mode == "craft" and Game.admin:
+		out.append([_toggle_rect(), "all", 0])
+		if catalogue:
+			var ids := all_items()
+			for k in ids.size():
+				out.append([Rect2(o + Vector2(662 + (k % 8) * 62, 68 + (k / 8) * 62), Vector2(62, 62)), "give", k])
+			return out
 	var x := o.x + 662.0
 	if mode != "trade":  # the trade list needs that whole column
 		out.append([Rect2(x + 14, o.y + 196, 148, 50), "use", 0])
@@ -245,7 +261,7 @@ func _craft(many: bool) -> void:
 		what = id
 	if made > 0:
 		Audio.play("craft")
-		say("Crafted %d x %s" % [made, Items.title(what)])
+		say(Lang.t("Crafted %d x %s") % [made, Items.title(what)])
 		crafted.emit(what, made)
 
 ## Lay a recipe on the table from what is in the pack.
@@ -258,7 +274,7 @@ func _fill(index: int) -> void:
 	var need := Recipes.needs(index)
 	for id in need:
 		if inv.count(id) < need[id]:
-			say("Need %d x %s for that" % [need[id] - inv.count(id), Items.title(id)])
+			say(Lang.t("Need %d x %s for that") % [need[id] - inv.count(id), Items.title(id)])
 			return
 	for i in 9:
 		if want[i] == "":
@@ -270,10 +286,23 @@ func _fill(index: int) -> void:
 			grid[i]["n"] += 1
 	Audio.play("ui", 1.2)
 
+## Admin: put a full stack of anything in the pack.
+func _give(id: String) -> void:
+	var n := Items.stack_size(id)
+	var extra := {}
+	if Items.WEAPONS.has(id) and Items.WEAPONS[id].has("mag"):
+		extra = {"mag": Items.WEAPONS[id]["mag"]}
+	if inv.add(id, n, extra) >= n:
+		say("Your pack is full")
+		Audio.play("deny")
+		return
+	Audio.play("pickup")
+	say(Lang.t("Got %s") % Items.title(id))
+
 func _trade(k: int) -> void:
 	var t: Array = trades[k]
 	if inv.count(t[0]) < t[1]:
-		say("You need %d x %s" % [t[1], Items.title(t[0])])
+		say(Lang.t("You need %d x %s") % [t[1], Items.title(t[0])])
 		Audio.play("deny")
 		return
 	if not _room_for(t[2], t[3]):
@@ -282,7 +311,7 @@ func _trade(k: int) -> void:
 	inv.remove(t[0], t[1])
 	inv.add(t[2], t[3])
 	Audio.play("pickup")
-	say("Bought %d x %s" % [t[3], Items.title(t[2])])
+	say(Lang.t("Bought %d x %s") % [t[3], Items.title(t[2])])
 
 func _target() -> Dictionary:
 	if not cursor.is_empty():
@@ -389,6 +418,10 @@ func _up(p: Vector2) -> void:
 				_craft(false)
 		"recipe": _fill(i)
 		"trade": _trade(i)
+		"all":
+			catalogue = not catalogue
+			Audio.play("ui", 1.3)
+		"give": _give(all_items()[i])
 		"use", "half", "drop": _button(area)
 
 func _process(delta: float) -> void:
@@ -422,7 +455,7 @@ func _bevel(r: Rect2, base: Color, top: Color, bottom: Color, w := 3.0) -> void:
 	draw_rect(Rect2(Vector2(r.end.x - w, r.position.y), Vector2(w, r.size.y)), bottom)
 
 func _write(pos: Vector2, t: String, font_size: int, color := TEXT, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
-	draw_string(get_theme_default_font(), pos, t, align, width, font_size, color)
+	draw_string(get_theme_default_font(), pos, Lang.t(t), align, width, font_size, color)
 
 func _count(r: Rect2, t: String, font_size := 19) -> void:
 	var font := get_theme_default_font()
@@ -477,9 +510,17 @@ func _draw() -> void:
 		_slot_draw(out, {"id": Recipes.LIST[index][0], "n": Recipes.LIST[index][1]} if index >= 0 else {})
 		if index >= 0:
 			draw_rect(out, Color(1.0, 0.8, 0.3), false, 3.0)
-			_write(o + Vector2(385, 244), "Tap to craft, hold for all", 17, TEXT, HORIZONTAL_ALIGNMENT_CENTER, 200)
+			_write(o + Vector2(355, 244), "Tap to craft, hold for all", 17, TEXT, HORIZONTAL_ALIGNMENT_CENTER, 260)
 		elif not grid.all(func(s): return s.is_empty()):
 			_write(o + Vector2(385, 244), "No such recipe", 17, TEXT, HORIZONTAL_ALIGNMENT_CENTER, 200)
+	for h in hits:
+		if h[1] == "all":
+			_key(h[0], "Recipes" if catalogue else "All items")
+		elif h[1] == "give":
+			_slot_draw(h[0], {"id": all_items()[h[2]], "n": 1})
+	if catalogue and mode == "craft":
+		_footer(o)
+		return
 	# the item card (beside the pack when trading, where the table would be)
 	var card := Rect2(o + (Vector2(24, 70) if mode == "trade" else Vector2(662, 64)), Vector2(496, 120))
 	_bevel(card, Color(0.19, 0.16, 0.2), Color(0.08, 0.06, 0.09), Color(0.5, 0.45, 0.5))
@@ -489,8 +530,8 @@ func _draw() -> void:
 		_write(card.position + Vector2(88, 38), Items.title(stack["id"]), 24, Color(1.0, 0.82, 0.45))
 		draw_multiline_string(get_theme_default_font(), card.position + Vector2(88, 66), Items.describe(stack["id"]), HORIZONTAL_ALIGNMENT_LEFT, 396, 18, 3, Color(0.93, 0.9, 0.86))
 	else:
-		_write(card.position + Vector2(18, 40), "Tap an item to see what it does.", 18, Color(0.82, 0.78, 0.8))
-		_write(card.position + Vector2(18, 68), "Tap then tap a slot, or drag. Hold to take half.", 18, Color(0.82, 0.78, 0.8))
+		var help := Lang.t("Tap an item to see what it does.") + "\n" + Lang.t("Tap then tap a slot, or drag. Hold to take half.")
+		draw_multiline_string(get_theme_default_font(), card.position + Vector2(18, 32), help, HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 36, 18, 4, Color(0.82, 0.78, 0.8))
 	var usable: bool = not stack.is_empty() and (Items.FOOD.has(stack["id"]) or Items.ARMOR.has(stack["id"]))
 	for h in hits:
 		if h[1] == "use":
@@ -535,7 +576,11 @@ func _draw() -> void:
 			_write(r.position + Vector2(108, 33), ">", 22)
 			draw_texture_rect(Items.icon(t[2]), Rect2(r.position + Vector2(138, 4), Vector2(44, 44)), false)
 			_write(r.position + Vector2(190, 33), "%s x%d" % [Items.title(t[2]), t[3]], 20)
-			_write(r.position + Vector2(390, 33), "have %d" % inv.count(t[0]), 16)
+			_write(r.position + Vector2(390, 33), Lang.t("have %d") % inv.count(t[0]), 16)
+	_footer(o)
+
+## The message line and whatever is being carried, drawn over everything else.
+func _footer(o: Vector2) -> void:
 	if note_time > 0.0:
 		var font := get_theme_default_font()
 		draw_string_outline(font, o + Vector2(0, PANEL.y - 14), note, HORIZONTAL_ALIGNMENT_CENTER, 640, 21, 6, DARK)

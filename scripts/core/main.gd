@@ -33,6 +33,7 @@ var touch := TouchControls.new()
 var bag := InventoryScreen.new()
 var dialogue := DialogueBox.new()
 var menus := Menus.new()
+var chat := Chat.new()
 var edit_bar := HBoxContainer.new()
 var leaves := CPUParticles3D.new()
 
@@ -68,7 +69,7 @@ func _ready() -> void:
 	camp.can_hit.connect(func(): story_event("can"))
 	ui.layer = 1
 	add_child(ui)
-	for n in [flare, hud, minimap, touch, bag, dialogue, menus]:
+	for n in [flare, hud, minimap, touch, bag, dialogue, chat, menus]:
 		ui.add_child(n)
 	dialogue.theme = UIStyle.theme()
 	dialogue.finished.connect(_on_dialogue_done)
@@ -78,6 +79,8 @@ func _ready() -> void:
 	touch.pause_pressed.connect(pause)
 	touch.bag_pressed.connect(open_bag)
 	touch.map_pressed.connect(func(): minimap.set_full(true))
+	touch.chat_pressed.connect(open_chat)
+	chat.submitted.connect(say_in_chat)
 	bag.closed.connect(_on_bag_closed)
 	bag.crafted.connect(func(id, _n):
 		story_event("craft", id)
@@ -91,6 +94,7 @@ func _ready() -> void:
 	menus.edit_hud.connect(_start_edit)
 	menus.save_now.connect(save_game)
 	menus.host_game.connect(host_session)
+	menus.host_online_game.connect(host_session.bind(true))
 	menus.join_game.connect(join_session)
 	menus.start_session.connect(begin_session)
 	menus.leave_session.connect(func(): to_title(false))
@@ -135,6 +139,40 @@ func _leaves() -> void:
 	leaves.position = Vector3(0, 4.5, 0)
 	add_child(leaves)
 
+# ------------------------------------------------------------------ chat
+
+func open_chat(prefill := "") -> void:
+	if state != "play" or server:
+		return
+	minimap.set_full(false)
+	chat.open(prefill)
+	_apply_freeze()
+
+## A line typed into the chat box.
+func say_in_chat(words: String) -> void:
+	if words.begins_with("/"):
+		run_command(words)
+		return
+	chat.add(Net.my_name, words)
+	Net.send_chat(words)
+
+## Commands stay on this device: nobody else sees them.
+func run_command(words: String) -> void:
+	var parts := words.substr(1).to_lower().split(" ", false)
+	if " ".join(parts) == "admin ulzii":
+		set_admin(not Game.admin)
+	else:
+		chat.add("", tr("Unknown command"))
+
+func set_admin(on: bool) -> void:
+	Game.admin = on
+	touch.flying = on
+	if on:
+		Audio.play("quest", 1.4)
+		chat.add("", tr("Admin mode on: you cannot be hurt, hold Jump to fly, and your pack has an All items page."))
+	else:
+		chat.add("", tr("Admin mode off"))
+
 # ------------------------------------------------------------------ sessions
 
 func _empty_storage() -> Array:
@@ -144,6 +182,10 @@ func _empty_storage() -> Array:
 	return out
 
 func _reset_session() -> void:
+	Game.admin = false
+	touch.flying = false
+	chat.close()
+	chat.clear()
 	story = Story.new()
 	storage = _empty_storage()
 	guests = {}
@@ -285,6 +327,7 @@ func _play() -> void:
 	bag.visible = false
 	hud.player = player
 	hud.visible = true
+	chat.visible = true
 	minimap.visible = true
 	flare.visible = true
 	touch.visible = true
@@ -293,7 +336,7 @@ func _play() -> void:
 
 ## Alone, the world holds still while you read, pack or pause. With friends it cannot.
 func _apply_freeze() -> void:
-	var still := state == "title" or (not Net.active and (state in ["pause", "bag"] or dialogue.visible or dialogue_hidden))
+	var still := state == "title" or (not Net.active and (state in ["pause", "bag"] or dialogue.visible or dialogue_hidden or chat.is_open))
 	var mode := Node.PROCESS_MODE_DISABLED if still else Node.PROCESS_MODE_INHERIT
 	for n in [entities, spawner, dungeon, daynight]:
 		n.process_mode = mode
@@ -304,6 +347,7 @@ func pause() -> void:
 		bag.close()
 	if state != "play":
 		return
+	chat.close()
 	save_game()
 	state = "pause"
 	touch.visible = false
@@ -329,6 +373,11 @@ func to_title(save := true) -> void:
 		save_game()
 	Net.leave()
 	state = "title"
+	chat.close()
+	chat.clear()
+	chat.visible = false
+	Game.admin = false
+	touch.flying = false
 	dialogue_hidden = false
 	touch.visible = false
 	hud.visible = false
@@ -354,7 +403,7 @@ func to_title(save := true) -> void:
 
 # ------------------------------------------------------------------ co-op
 
-func host_session(slot_i: int, s: int) -> void:
+func host_session(slot_i: int, s: int, online := false) -> void:
 	if s >= 0:
 		slot_i = 0
 		for i in range(1, SaveSystem.SLOTS + 1):
@@ -365,7 +414,9 @@ func host_session(slot_i: int, s: int) -> void:
 			menus.show_multiplayer()
 			return
 	Net.stop_search()
-	if not Net.host():
+	if online:
+		Net.host_online()
+	elif not Net.host():
 		menus.status = "Could not open the port. Is another game already hosting?"
 		menus.show_multiplayer()
 		return
@@ -386,9 +437,10 @@ func begin_session() -> void:
 	Net.begin()
 
 func join_session(address: String) -> void:
-	menus.status = "Connecting to %s..." % address
+	var room := RelayPeer.read_code(address)
+	menus.status = tr("Looking for game %s...") % RelayPeer.pretty(room) if room != "" else tr("Connecting to %s...") % address
 	if not Net.join(address):
-		menus.status = "That is not a usable address."
+		menus.status = "That is not right. A room code has 7 letters and numbers, like AK7-M2QX."
 	menus.show_multiplayer()
 
 ## What a newcomer needs to stand in the same world.
@@ -589,9 +641,9 @@ func _complete_step() -> void:
 func _chapter_card(before: String) -> void:
 	var now: String = story.step()["ch"]
 	if now != before:
-		hud.title_card(now.to_upper(), story.step()["text"])
+		hud.title_card(Lang.t(now).to_upper(), story.step()["text"])
 	else:
-		hud.say("New objective: " + String(story.step()["text"]))
+		hud.say(Lang.t("New objective: %s") % Lang.t(story.step()["text"]))
 
 ## A step may already be satisfied by what the player did earlier.
 func _enter_step() -> void:
@@ -705,7 +757,7 @@ func talk(who: String) -> void:
 			var want := []
 			for id in take:
 				want.append("%d x %s" % [take[id], Items.title(id)])
-			_npc_menu(who, "I still need " + " and ".join(want) + ".")
+			_npc_menu(who, Lang.t("I still need %s.") % (" %s " % Lang.t("and")).join(want))
 			return
 		for id in take:
 			player.inv.remove(id, take[id])
@@ -730,14 +782,14 @@ func _npc_menu(who: String, line := "") -> void:
 		if q["npc"] != who or story.index <= q["after"]:
 			continue
 		if not story.side.has(id):
-			options.append("Job: " + q["title"])
+			options.append(Lang.t("Job: %s") % Lang.t(q["title"]))
 			actions.append(["offer", id])
 		elif not story.side[id]["done"]:
 			if _side_ready(id):
-				options.append("Finish: " + q["title"])
+				options.append(Lang.t("Finish: %s") % Lang.t(q["title"]))
 				actions.append(["finish", id])
 			else:
-				options.append("About: %s%s" % [q["title"], "  (%d/%d)" % [story.side[id]["n"], q["n"]] if q.has("kill") else ""])
+				options.append(Lang.t("About: %s%s") % [Lang.t(q["title"]), "  (%d/%d)" % [story.side[id]["n"], q["n"]] if q.has("kill") else ""])
 				actions.append(["offer", id])
 	if Story.TRADES.has(who):
 		options.append("Trade")
@@ -757,7 +809,7 @@ func _npc_choice(who: String, action: Array) -> void:
 				player.inv.remove(id, q["items"][id])
 			story_event("side_done", action[1])
 		"trade":
-			_open_screen("trade", Story.TRADES[who], "Trade with " + String(NAMES[who]).capitalize())
+			_open_screen("trade", Story.TRADES[who], Lang.t("Trade with %s") % Lang.t(String(NAMES[who]).capitalize()))
 
 func use_thing(id: String) -> void:
 	var s := story.step()
@@ -765,14 +817,14 @@ func use_thing(id: String) -> void:
 	match id:
 		"antenna":
 			if not now:
-				hud.say("The antenna mast." + ("" if story.index > 18 else " Half of it is on the ground."))
+				hud.say(Lang.t("The antenna mast.") + ("" if story.index > 18 else " " + Lang.t("Half of it is on the ground.")))
 				return
 			var need: Dictionary = s["need"]
 			if not player.inv.has_all(need):
 				var parts := []
 				for k in need:
 					parts.append("%d %s" % [need[k], Items.title(k)])
-				hud.say("The mast needs " + ", ".join(parts))
+				hud.say(Lang.t("The mast needs %s") % ", ".join(parts))
 				return
 			for k in need:
 				player.inv.remove(k, need[k])
@@ -875,7 +927,7 @@ func start_generator(id: int) -> bool:
 		Net.send_event("generator", str(id), 1)
 		hud.say("The generator coughs into life")
 	else:
-		hud.say("Generator %d of 3 running" % (story.flags["gens"].size() + 1))
+		hud.say(Lang.t("Generator %d of 3 running") % (story.flags["gens"].size() + 1))
 		story_event("generator", str(id))
 	Audio.play("radio", 0.7)
 	return true
@@ -895,6 +947,7 @@ func open_bag() -> void:
 	_open_screen("craft")
 
 func _open_screen(mode: String, data: Array = [], title := "") -> void:
+	chat.close()
 	state = "bag"
 	touch.release_all()
 	touch.visible = false
@@ -937,7 +990,7 @@ func enter_dungeon() -> void:
 		return
 	var deepest := clampi(int(story.flags.get("deepest", 1)), 1, Dungeon.LAYERS)
 	if deepest > 1:
-		dialogue.ask("THE UNDERCROFT", "The stairs remember how far you got.", ["Start at floor 1", "Return to floor %d" % deepest, "Not yet"],
+		dialogue.ask("THE UNDERCROFT", "The stairs remember how far you got.", ["Start at floor 1", Lang.t("Return to floor %d") % deepest, "Not yet"],
 			func(i):
 				if i < 2:
 					travel("floor:%d" % (1 if i == 0 else deepest)))
@@ -993,7 +1046,7 @@ func goto_floor(layer: int, tell := true) -> void:
 		var theme: String = Dungeon.FLOORS[layer - 1]["guard"]
 		dungeon.populate(theme in story.flags["cleared"])
 	if tell:
-		hud.title_card("THE UNDERCROFT", "Floor %d of %d" % [layer, Dungeon.LAYERS])
+		hud.title_card("THE UNDERCROFT", Lang.t("Floor %d of %d") % [layer, Dungeon.LAYERS])
 		if Story.LAYER_TALK.has(layer) and not server:
 			dialogue.open(Story.LAYER_TALK[layer])
 	if layer == Dungeon.LAYERS and Game.authority():
@@ -1080,7 +1133,7 @@ func _bind_actions() -> void:
 	var keys := {"forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A], "right": [KEY_D],
 		"jump": [KEY_SPACE], "crouch": [KEY_C], "sprint": [KEY_SHIFT], "reload": [KEY_R], "interact": [KEY_E],
 		"melee": [KEY_F], "swap": [KEY_Q], "camera": [KEY_V], "pause": [KEY_ESCAPE], "fire": [KEY_J], "aim": [KEY_K],
-		"bag": [KEY_TAB, KEY_I], "map": [KEY_M], "heal": [KEY_H]}
+		"bag": [KEY_TAB, KEY_I], "map": [KEY_M], "heal": [KEY_H], "chat": [KEY_ENTER, KEY_T]}
 	var pad := {"jump": JOY_BUTTON_A, "crouch": JOY_BUTTON_B, "reload": JOY_BUTTON_X, "interact": JOY_BUTTON_Y,
 		"melee": JOY_BUTTON_RIGHT_SHOULDER, "swap": JOY_BUTTON_LEFT_SHOULDER, "camera": JOY_BUTTON_BACK,
 		"pause": JOY_BUTTON_START, "sprint": JOY_BUTTON_LEFT_STICK, "bag": JOY_BUTTON_DPAD_UP,
@@ -1089,7 +1142,7 @@ func _bind_actions() -> void:
 		"right": [JOY_AXIS_LEFT_X, 1.0], "fire": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "aim": [JOY_AXIS_TRIGGER_LEFT, 1.0],
 		"look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0],
 		"look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0]}
-	for a in ["forward", "back", "left", "right", "jump", "crouch", "sprint", "reload", "interact", "melee", "swap", "camera", "pause", "fire", "aim", "bag", "map", "heal", "look_left", "look_right", "look_up", "look_down"]:
+	for a in ["forward", "back", "left", "right", "jump", "crouch", "sprint", "reload", "interact", "melee", "swap", "camera", "pause", "fire", "aim", "bag", "map", "heal", "chat", "look_left", "look_right", "look_up", "look_down"]:
 		if InputMap.has_action(a):
 			continue
 		InputMap.add_action(a, 0.2)
@@ -1131,6 +1184,11 @@ func _poll_devices(delta: float) -> void:
 	for a in ["jump", "reload", "interact", "melee", "swap", "camera", "heal"]:
 		if Input.is_action_just_pressed(a):
 			inp.set(a, true)
+	for pair in [["jump", "up"], ["crouch", "down"]]:
+		if Input.is_action_just_pressed(pair[0]):
+			inp.set(pair[1], true)
+		elif Input.is_action_just_released(pair[0]):
+			inp.set(pair[1], false)
 	if Input.is_action_just_pressed("crouch"):
 		inp.crouch = not inp.crouch
 	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
@@ -1143,7 +1201,13 @@ func _poll_devices(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if state != "play" or server:
 		return
-	if not dialogue.visible:
+	if chat.is_open:  # typing is not moving
+		player.input.move = Vector2.ZERO
+		player.input.fire = false
+		player.input.up = false
+		player.input.down = false
+		player.input.consume()
+	elif not dialogue.visible:
 		_poll_devices(delta)
 	else:
 		player.input.move = Vector2.ZERO
@@ -1153,8 +1217,10 @@ func _physics_process(delta: float) -> void:
 			dialogue.advance()
 
 func _process(delta: float) -> void:
-	if not server:
-		if Input.is_action_just_pressed("pause"):
+	if not server and not chat.busy():
+		if Input.is_action_just_pressed("chat") and state == "play":
+			open_chat()
+		elif Input.is_action_just_pressed("pause"):
 			if state in ["play", "bag"]:
 				pause()
 			elif state == "pause":
@@ -1177,8 +1243,9 @@ func _process(delta: float) -> void:
 	if server and not Net.remotes.is_empty():
 		player.position = Net.remotes.values()[0].position
 	hud.quiet = dialogue.visible
-	if state == "play" and not server and touch.visible == dialogue.visible:
-		touch.visible = not dialogue.visible
+	var covered := dialogue.visible or chat.is_open
+	if state == "play" and not server and touch.visible == covered:
+		touch.visible = not covered
 		touch.release_all()
 	if dungeon.layer == 0:
 		chunks.update_focus(player.position)
@@ -1223,7 +1290,9 @@ func _notification(what: int) -> void:
 		if state == "bag":
 			bag.close()
 		elif state == "play":
-			if minimap.full:
+			if chat.is_open:
+				chat.close()
+			elif minimap.full:
 				minimap.set_full(false)
 			else:
 				pause()

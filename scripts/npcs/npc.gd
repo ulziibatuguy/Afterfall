@@ -8,6 +8,7 @@ var who := "bram"
 var sprite := CharacterSprite.new()
 var facing := Vector3(0, 0, 1)
 var mark := Label3D.new()
+var tag := Label3D.new()
 
 static func make(id: String, at: Vector3) -> Npc:
 	var n := Npc.new()
@@ -24,8 +25,7 @@ func _ready() -> void:
 	use.position = Vector3(0, 1.0, 0)
 	use.action = func(_p): Game.main.talk(who)
 	add_child(use)
-	var tag := Label3D.new()
-	tag.text = NAMES[who]
+	tag.text = Lang.t(NAMES[who])
 	tag.position = Vector3(0, 2.05, 0)
 	tag.pixel_size = 0.004
 	tag.font_size = 40
@@ -52,3 +52,7 @@ func _process(delta: float) -> void:
 	sprite.advance(delta, facing, Game.rig.camera.global_basis)
 	var s: Dictionary = Game.main.story.step()
 	mark.visible = s["type"] == "talk" and s["arg"] == who
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and tag.is_inside_tree():
+		tag.text = Lang.t(NAMES[who])

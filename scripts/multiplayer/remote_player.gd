@@ -59,13 +59,13 @@ func apply(d: Array) -> void:
 func _used(player: Player) -> void:
 	if downed:
 		Net.send_revive(peer)
-		Game.say("You help %s back up" % pname)
+		Game.say(Lang.t("You help %s back up") % pname)
 		return
 	var held: Dictionary = player.inv.held()
 	if held.is_empty():
 		return
 	Net.send_give(peer, held)
-	Game.say("Gave %d x %s to %s" % [held["n"], Items.title(held["id"]), pname])
+	Game.say(Lang.t("Gave %d x %s to %s") % [held["n"], Items.title(held["id"]), pname])
 	player.inv.slots[player.inv.selected] = {}
 	player.inv.changed.emit()
 
@@ -76,7 +76,7 @@ func _process(delta: float) -> void:
 	sprite.set_weapon(weapon)
 	sprite.play(anim)
 	sprite.advance(delta, facing, Game.rig.camera.global_basis)
-	tag.text = pname + ("  -  DOWN" if downed else "")
+	tag.text = pname + ("  -  " + Lang.t("DOWN") if downed else "")
 	var held: Dictionary = Game.player.inv.held() if Game.player else {}
 	use.enabled = downed or (not held.is_empty() and health > 0.0)
-	use.prompt = "Revive " + pname if downed else ("Give %s to %s" % [Items.title(held["id"]), pname] if use.enabled else "")
+	use.prompt = Lang.t("Revive %s") % pname if downed else (Lang.t("Give %s to %s") % [Items.title(held["id"]), pname] if use.enabled else "")

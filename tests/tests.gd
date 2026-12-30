@@ -24,6 +24,8 @@ func frames(n: int) -> void:
 func _ready() -> void:
 	RenderingServer.render_loop_enabled = false  # needs --fixed-fps; only logic is tested here
 	var backup: Dictionary = Settings.values.duplicate(true)
+	Settings.values["language"] = "en"
+	TranslationServer.set_locale("en")
 	_rules()
 	_world()
 	_saving()
@@ -37,6 +39,8 @@ func _ready() -> void:
 	await _side_jobs()
 	await _reload_check()
 	await _touch()
+	await _chat_and_admin()
+	await _mongolian()
 	Settings.values = backup
 	Settings.store()
 	print("\n%d passed, %d failed" % [passed, failures])
@@ -791,3 +795,178 @@ func _touch() -> void:
 	await frames(3)
 	check(game.state == "pause", "Android back button pauses")
 	game.resume()
+
+# ------------------------------------------------------------------ chat and admin mode
+
+func _type(words: String) -> void:
+	await _tap("chat")
+	game.chat.entry.text = words
+	await _click(game.chat.send_button)
+
+func _said(words: String) -> bool:
+	return game.chat.log_lines.any(func(l): return l[1] == words)
+
+func _chat_and_admin() -> void:
+	print("[chat and admin]")
+	if game.state != "play":
+		game.resume()
+	await clear_dialogue()
+	await frames(5)
+	await _tap("chat")
+	check(game.chat.is_open and game.chat.panel.visible, "the chat button opens the message box")
+	check(game.entities.process_mode == Node.PROCESS_MODE_DISABLED, "alone, the world waits while you type")
+	await _click(game.chat.close_button)
+	check(not game.chat.is_open and game.entities.process_mode == Node.PROCESS_MODE_INHERIT, "Close puts it away")
+	await _type("hello there")
+	check(_said("hello there") and not game.chat.is_open, "a sent message appears in the log")
+
+	await _type("/admin wrong")
+	check(not Game.admin and _said("Unknown command"), "a wrong command does nothing")
+	await _type("/Admin  ulzii")
+	check(Game.admin and not game.chat.log_lines.any(func(l): return "ulzii" in l[1].to_lower()), "/Admin ulzii turns admin mode on without printing the code")
+	p.health = 100.0
+	p.invulnerable = 0.0
+	p.hurt(5000.0, p.position + Vector3.FORWARD)
+	p.hunger = 1.0
+	await frames(5)
+	check(p.health == 100.0 and p.hunger == 100.0 and not p.downed, "an admin cannot be hurt or starve")
+
+	var floor_y: float = game.gen.height(p.position.x, p.position.z)
+	var jump: Vector2 = game.touch.button_center("jump")
+	_finger(jump, true, 3)
+	await frames(90)
+	var high := p.position.y
+	check(high > floor_y + 6.0, "holding jump flies up (%.1f m)" % (high - floor_y))
+	_finger(jump, false, 3)
+	await frames(30)
+	var hover := p.position.y
+	await frames(60)
+	check(absf(p.position.y - hover) < 0.1 and hover > floor_y + 5.0, "letting go hovers")
+	var sink: Vector2 = game.touch.button_center("crouch")
+	_finger(sink, true, 3)
+	await frames(150)
+	_finger(sink, false, 3)
+	await frames(10)
+	check(p.position.y < floor_y + 0.6 and not p.crouching, "holding crouch comes down")
+	_finger(jump, true, 3)
+	await frames(400)
+	_finger(jump, false, 3)
+	check(p.position.y - game.gen.height(p.position.x, p.position.z) <= 46.0, "flight has a ceiling")
+
+	p.inv.clear()
+	p.inv.add("pistol", 1, {"mag": 9})
+	p.inv.selected = 0
+	await frames(40)
+	for i in 4:
+		await _tap("fire")
+		await frames(20)
+	check(p.weapon.mag() == 9, "admin guns never run out")
+
+	await _tap("bag")
+	await _press(game.bag._toggle_rect().get_center() + game.bag.global_position)
+	check(game.bag.catalogue, "the bag has an All items page")
+	var ids: Array = InventoryScreen.all_items()
+	var shown: Array = game.bag._hits().filter(func(h): return h[1] == "give")
+	var panel := Rect2(game.bag.origin(), InventoryScreen.PANEL)
+	check(shown.size() == ids.size() and shown.all(func(h): return panel.encloses(h[0])), "all %d items fit on the page" % ids.size())
+	await _press(_slot_center("give", ids.find("log")))
+	check(p.inv.count("log") == Items.stack_size("log"), "tapping one gives a full stack")
+	p.inv.clear()
+	var given := 0
+	for k in ids.size():
+		if given >= Inventory.SIZE:
+			break
+		game.bag._give(ids[k])
+		given += 1
+	check(p.inv.slots.all(func(s): return not s.is_empty()), "items can fill the whole pack")
+	game.bag._give("log")
+	await _press(_slot_center("close", 0))
+	check(game.state == "play", "closing the All items page returns to the game")
+
+	await _type("/admin ulzii")
+	check(not Game.admin and _said("Admin mode off"), "the same code turns it off")
+	await frames(400)
+	check(p.position.y - game.gen.height(p.position.x, p.position.z) < 0.6, "without it you come back down")
+	p.health = 100.0
+	p.invulnerable = 0.0
+	p.hurt(5.0, p.position + Vector3.FORWARD)
+	check(p.health < 100.0, "and can be hurt again")
+	Game.admin = true
+	game.to_title(false)
+	await frames(5)
+	check(not Game.admin and not game.chat.visible and game.chat.log_lines.is_empty(), "leaving the game clears admin mode and the chat")
+
+# ------------------------------------------------------------------ Mongolian
+
+func _story_text() -> Array:
+	var out := []
+	for st in Story.STEPS:
+		out.append_array([st["ch"], st["text"]])
+		for line in st.get("say", []) + st.get("intro", []):
+			out.append_array(line)
+	for group in Story.RECORDS.values() + Story.LAYER_TALK.values():
+		for line in group:
+			out.append_array(line)
+	for e in Story.ENDINGS.values():
+		out.append_array(e)
+	for q in Story.SIDE.values():
+		out.append_array([q["title"], q["offer"], q["done"]])
+	for k in Story.CHAT:
+		if k != "rook":
+			out.append(Story.CHAT[k])
+	return out
+
+func _mongolian() -> void:
+	print("[mongolian]")
+	check(Menus.lift_for(500.0, 720.0, 0.0) == 0.0 and Menus.lift_for(200.0, 720.0, 360.0) == 0.0 and Menus.lift_for(500.0, 720.0, 360.0) == 152.0, "text fields slide above the phone keyboard only when it would cover them")
+	var missing := []
+	var texts := _story_text()
+	for id in InventoryScreen.all_items():
+		texts.append(Items._english_title(id))
+	for o in Items.OTHER.values():
+		texts.append(o[2])
+	for c in Bestiary.LIST.values():
+		texts.append(c["name"])
+	for t in texts:
+		if not LangMn.TEXT.has(t) and not t in missing:
+			missing.append(t)
+	check(missing.is_empty(), "all %d story, item and creature phrases have Mongolian %s" % [texts.size(), str(missing.slice(0, 6))])
+
+	game.to_title(false)
+	await frames(5)
+	check(Lang.current() == "en" and Items.title("log") == "Log", "English to start with")
+	await _click(_button_named(game.menus, "Монгол хэл"))
+	check(Lang.current() == "mn" and Settings.get_value("language") == "mn", "the language button switches to Mongolian")
+	check(Items.title("log") == "Гуалин" and Lang.t("New game") == "Шинэ тоглоом", "names and menus follow")
+	var odd := []
+	for id in InventoryScreen.all_items():
+		var d := Items.describe(id)
+		if d == "" or RegEx.create_from_string("[A-Za-z]{3,}").search(d) != null:
+			odd.append(id + ": " + d)
+	check(odd.is_empty(), "every item description reads in Mongolian %s" % str(odd.slice(0, 4)))
+	check("ү".to_upper() == "Ү" and "ө".to_upper() == "Ө" and Lang.t("Dead Air").to_upper() == "ЧИМЭЭГҮЙ ДОЛГИОН", "Mongolian capitals work")
+	var font: Font = game.menus.get_theme_default_font()
+	var lost := ""
+	for text in LangMn.TEXT.values():
+		for ch in text:
+			if ch.unicode_at(0) > 127 and not ch in "→" and not font.has_char(ch.unicode_at(0)) and not ch in lost:
+				lost += ch
+	check(lost == "", "the font has every letter used %s" % lost)
+
+	# a new game, read in Mongolian
+	game.start_new(2, 1987)
+	await frames(20)
+	check(game.story.objective(p.inv) == "Овоохой дахь радиог сонс", "the goal is in Mongolian")
+	check(game.hud.banner == "ЧИМЭЭГҮЙ ДОЛГИОН" and game.hud.toast == "Овоохой дотор радио шаржигнаж байна.", "so are the title card and messages")
+	game.dialogue.open([["BRAM", "Trade's open. Scrap is as good as money."]])
+	check(game.dialogue.speaker.text == "БРАМ" and game.dialogue.text.text.begins_with("Наймаа нээлттэй"), "and what people say")
+	game.dialogue.close()
+	await frames(5)
+	await _type("/admin ulzii")
+	check(Game.admin and _said(Lang.t("Admin mode on: you cannot be hurt, hold Jump to fly, and your pack has an All items page.")), "the code works in Mongolian too")
+	await _type("Сайн уу")
+	check(_said("Сайн уу"), "Mongolian can be typed into chat")
+	game.to_title(false)
+	await frames(5)
+	await _click(_button_named(game.menus, "English"))
+	check(Lang.current() == "en" and Items.title("log") == "Log", "and back to English")

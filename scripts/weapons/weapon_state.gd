@@ -52,7 +52,7 @@ func tick(delta: float) -> bool:
 func try_use() -> bool:
 	if id() == "" or busy():
 		return false
-	if uses_ammo():
+	if uses_ammo() and not Game.admin:
 		if mag() <= 0:
 			return false
 		inv.held()["mag"] = mag() - 1

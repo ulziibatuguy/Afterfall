@@ -181,7 +181,7 @@ func advance() -> Dictionary:
 
 func objective(inv: Inventory) -> String:
 	var s := step()
-	var t: String = s["text"]
+	var t := Lang.t(s["text"])
 	match s["type"]:
 		"crate", "can", "generator", "waves", "record":
 			t += "  %d/%d" % [count, s["n"]]

@@ -55,12 +55,12 @@ func ask(who: String, question: String, options: Array, answer: Callable) -> voi
 	asking = true
 	visible = true
 	hint.visible = false
-	speaker.text = who
-	text.text = question
+	speaker.text = Lang.t(who)
+	text.text = Lang.t(question)
 	text.visible_characters = -1
 	for i in options.size():
 		var b := Button.new()
-		b.text = options[i]
+		b.text = Lang.t(options[i])
 		b.custom_minimum_size.y = 46
 		b.pressed.connect(func():
 			Audio.play("ui")
@@ -87,8 +87,8 @@ func _fit() -> void:
 	offset_bottom = -30
 
 func _show_line() -> void:
-	speaker.text = lines[index][0]
-	text.text = lines[index][1]
+	speaker.text = Lang.t(lines[index][0])
+	text.text = Lang.t(lines[index][1])
 	text.visible_characters = 0
 	shown = 0.0
 

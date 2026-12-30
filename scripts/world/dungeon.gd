@@ -247,7 +247,7 @@ func unlock() -> void:
 	if seal:
 		seal.get_child(0).mesh.material.albedo_color = Color(0.3, 1.0, 0.55, 0.85)
 	if stairs:
-		stairs.prompt = "Stairs down to floor %d" % (layer + 1)
+		stairs.prompt = Lang.t("Stairs down to floor %d") % (layer + 1)
 		Game.say("The seal on the stairs breaks.")
 		Audio.play("quest")
 

@@ -290,7 +290,7 @@ func _props() -> void:
 	Build.box(self, sp + Vector3(0, 0.9, 0), Vector3(0.14, 1.8, 0.14), wood, true)
 	Build.box(self, sp + Vector3(0, 1.62, 0), Vector3(1.5, 0.45, 0.08), wood)
 	var label := Label3D.new()
-	label.text = "RELAY 9  →"
+	label.text = Lang.t("RELAY 9  →")
 	label.font_size = 64
 	label.pixel_size = 0.004
 	label.position = sp + Vector3(0, 1.62, 0.05)

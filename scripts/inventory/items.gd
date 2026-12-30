@@ -69,6 +69,9 @@ static func exists(id: String) -> bool:
 	return WEAPONS.has(id) or OTHER.has(id) or FOOD.has(id) or ARMOR.has(id)
 
 static func title(id: String) -> String:
+	return Lang.t(_english_title(id))
+
+static func _english_title(id: String) -> String:
 	if WEAPONS.has(id):
 		return WEAPONS[id]["name"]
 	if OTHER.has(id):
@@ -94,18 +97,19 @@ static func describe(id: String) -> String:
 		var w: Dictionary = WEAPONS[id]
 		var dmg := str(w["dmg"]) + (" x%d" % w["pellets"] if w.has("pellets") else "")
 		if w["type"] == "magic":
-			return "Magic. Damage %s, mana %d." % [dmg, w["mana"]]
+			return Lang.t("Magic. Damage %s, mana %d.") % [dmg, w["mana"]]
 		if w["type"] == "melee":
-			return "Melee. Damage %s, reach %.1f m.%s" % [dmg, w["reach"], " Chops wood." if w.has("chop") else (" Mines stone." if w.has("mine") else "")]
-		return "Damage %s. Holds %d %s." % [dmg, w["mag"], title(w["ammo"])]
+			var also := Lang.t("Chops wood.") if w.has("chop") else (Lang.t("Mines stone.") if w.has("mine") else "")
+			return Lang.t("Melee. Damage %s, reach %.1f m.%s") % [dmg, w["reach"], " " + also if also != "" else ""]
+		return Lang.t("Damage %s. Holds %d %s.") % [dmg, w["mag"], title(w["ammo"])]
 	if FOOD.has(id):
 		var parts := []
 		for k in FOOD[id][2]:
-			parts.append("%s %+d" % [k, FOOD[id][2][k]])
-		return ", ".join(parts).capitalize()
+			parts.append("%s %+d" % [Lang.t(k.capitalize()), FOOD[id][2][k]])
+		return ", ".join(parts)
 	if ARMOR.has(id):
-		return "Armor. Blocks %d%% of damage." % int(ARMOR[id][1] * 100)
-	return OTHER[id][2] if OTHER.has(id) else ""
+		return Lang.t("Armor. Blocks %d%% of damage.") % int(ARMOR[id][1] * 100)
+	return Lang.t(OTHER[id][2]) if OTHER.has(id) else ""
 
 static func icon(id: String) -> Texture2D:
 	if not icons.has(id):

@@ -6,6 +6,7 @@ var player: Player
 var rig: CameraRig
 var entities: Node3D  # creatures, pickups, projectiles and effects live here
 var shake := 0.0
+var admin := false  # the secret chat command: unhurt, flying, every item
 
 func ground(x: float, z: float) -> float:
 	return main.gen.height(x, z)

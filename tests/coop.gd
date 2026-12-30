@@ -1,5 +1,6 @@
 extends Node
-## Two-process co-op test: one host, one guest, talking over the loopback network.
+## Two-process co-op test: one host, one guest, talking over the loopback network,
+## or through an MQTT broker when started with --relay=host:port.
 ## Run both at once with tests/coop.sh. Markers in a shared folder keep them in step.
 
 var game: Node
@@ -8,6 +9,8 @@ var role := "host"
 var dir := ""
 var failures := 0
 var passed := 0
+var online := false          # playing by room code through a relay
+var invite := "127.0.0.1"    # what the guest types to join
 
 func check(ok: bool, label: String) -> void:
 	if ok:
@@ -66,6 +69,9 @@ func by_net_id(id: int) -> Creature:
 			return c
 	return null
 
+func said(who: String, words: String) -> bool:
+	return game.chat.log_lines.any(func(l): return l[0] == who and l[1] == words)
+
 func friend() -> RemotePlayer:
 	return Net.remotes.values()[0] if not Net.remotes.is_empty() else null
 
@@ -73,6 +79,7 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	role = args[args.find("--role") + 1]
 	dir = args[args.find("--dir") + 1]
+	online = Array(args).any(func(a): return a.begins_with("--relay="))
 	RenderingServer.render_loop_enabled = false
 	game = load("res://scenes/main.tscn").instantiate()
 	add_child(game)
@@ -88,10 +95,14 @@ func _ready() -> void:
 # ------------------------------------------------------------------ host
 
 func _host() -> void:
-	game.host_session(1, 1987)
+	game.host_session(1, 1987, online)
 	check(Net.active and Net.hosting and game.menus.mode == "lobby", "hosting opens a lobby")
-	mark("lobby")
-	check(await wait_for(func(): return Net.names.size() == 2), "the guest shows up in the lobby")
+	if online:
+		check(await wait_for(func(): return Net.relay.online), "the room code goes live on the relay")
+		check(RelayPeer.read_code(RelayPeer.pretty(Net.relay.code)) == Net.relay.code, "and reads back from how it is shown (%s)" % RelayPeer.pretty(Net.relay.code))
+		invite = RelayPeer.pretty(Net.relay.code)
+	mark("lobby", invite)
+	check(await wait_for(func(): return Net.names.size() == 2, 45.0), "the guest shows up in the lobby")
 	game.begin_session()
 	mark("started")
 	await await_mark("joined")
@@ -104,6 +115,13 @@ func _host() -> void:
 	mark("host_moved", p.position)
 	var theirs: Vector3 = await await_mark("guest_moved")
 	check(await wait_for(func(): return friend().position.distance_to(theirs) < 1.0), "the guest's movement reaches the host")
+
+	# chat
+	check(await wait_for(func(): return said("Gus", "hi from Gus")), "the guest's message reaches the host")
+	game.say_in_chat("hello Gus")
+	mark("replied")
+	await await_mark("chat_done")
+	check(not said("Gus", "/admin ulzii") and not Game.admin, "a guest's command stays on the guest's phone")
 
 	# guest shoots a monster that lives on the host
 	game.spawner.reset()
@@ -205,8 +223,17 @@ func _host() -> void:
 # ------------------------------------------------------------------ guest
 
 func _guest() -> void:
-	await await_mark("lobby")
-	game.join_session("127.0.0.1")
+	invite = await await_mark("lobby")
+	if online:
+		var wrong := [""]
+		Net.failed.connect(func(reason): wrong[0] = reason, CONNECT_ONE_SHOT)
+		game.join_session(invite.left(-1) + ("2" if invite.right(1) != "2" else "3"))
+		check(await wait_for(func(): return wrong[0] != "", 25.0) and "No game found" in wrong[0], "a wrong code says so")
+		await pause_for(0.5)
+	if online:
+		game.join_session(invite.left(-2))
+		check(not Net.active and "room code" in game.menus.status, "a half-typed code is pointed out")
+	game.join_session(invite)
 	check(await wait_for(func(): return Net.names.size() == 2), "joining reaches the lobby")
 	await await_mark("started")
 	check(await wait_for(func(): return game.state == "play"), "the guest is let into the world")
@@ -217,6 +244,15 @@ func _guest() -> void:
 	check(await wait_for(func(): return friend() != null and friend().position.distance_to(host_at) < 1.0), "the host's movement reaches the guest")
 	tp(host_at + Vector3(3, 0, 0))
 	mark("guest_moved", p.position)
+
+	game.say_in_chat("hi from Gus")
+	await await_mark("replied")
+	check(await wait_for(func(): return said("Hana", "hello Gus")), "the host's reply reaches the guest")
+	game.say_in_chat("/admin ulzii")
+	check(Game.admin, "a guest can use the code too")
+	game.say_in_chat("/admin ulzii")
+	await pause_for(0.5)
+	mark("chat_done")
 
 	var id: int = await await_mark("dummy")
 	check(await wait_for(func(): return by_net_id(id) != null), "the host's monster appears for the guest")
@@ -314,7 +350,7 @@ func _guest() -> void:
 	game.to_title()
 	await await_mark("gone")
 	await pause_for(0.5)
-	game.join_session("127.0.0.1")
+	game.join_session(invite)
 	check(await wait_for(func(): return game.state == "play"), "rejoining goes straight back into the world")
 	check(p.inv.count("katana") == 1, "with the same pack")
 	mark("back")
